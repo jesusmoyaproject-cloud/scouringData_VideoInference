@@ -28,7 +28,7 @@ from src.appearance import TeamClusterer, JerseyNumberRecognizer
 from src.tracker_2d import PitchBoTSORT2D
 from src.tracklet_stitcher import GlobalTrackletStitcher
 from src.ball_tracker import BallPhysicsTracker, BallTrajectoryReconstructor
-from src.soa_ball_postprocess import run_soa_ball_postprocess
+from src.soa_ball_postprocess import run_soa_ball_postprocess, flatten_aerial_ball_for_2d
 from src.soa_player_postprocess import run_soa_player_postprocess
 from src.renderer import Tactical2DRenderer
 from src.video_reader import ThreadedVideoReader
@@ -186,9 +186,9 @@ class Soccer2DTrackingPipeline:
             raw_kps = {}
             ball_cands = self.detector.infer_ball(frame_bgr, conf=self.detector.conf_ball)
 
-        # Si no se detectó ningún jugador en toda la imagen en video, no es toma abierta de juego:
-        # evitar correr Keypoints innecesariamente.
-        if is_video and len(players) == 0:
+        # Si no se detectó ningún jugador confiable (>=0.50) en toda la imagen en video, no es toma abierta de juego:
+        # evitar correr Keypoints innecesariamente y proteger la homografía ante tomas cerradas.
+        if is_video and not any(p["conf"] >= 0.50 for p in players):
             self._last_homog_res = None
             homog_empty = HomographyFrameResult(
                 H=None,
@@ -224,7 +224,7 @@ class Soccer2DTrackingPipeline:
             self._last_homog_res = homog_res
         else:
             if not (is_video and getattr(self.detector, "is_cuda", False)):
-                player_boxes = [p["bbox"] for p in players]
+                player_boxes = [p["bbox"] for p in players if p["conf"] >= 0.50]
                 raw_kps = self.detector.infer_keypoints(frame_bgr, exclude_player_boxes=player_boxes)
             homog_res = self.stabilizer.process_frame(
                 frame_bgr, raw_kps, is_video=is_video, precomputed_hist=pre_hist
@@ -461,21 +461,28 @@ class Soccer2DTrackingPipeline:
                     if pm is not None:
                         p["pitch_m"] = pm
 
-        # 2.3 Postprocesamiento de Balón (réplica de proyectoSOA: Kalman + DP + Rescate + PCHIP)
+        # 2.3 Postprocesamiento de Balón (réplica de proyectoSOA: Kalman + DP + Rescate + PCHIP + Parábolas rectas 2D)
         reconstructed_balls_by_frame, ball_stats = run_soa_ball_postprocess(
             self.raw_balls_by_frame,
             total_frames=frame_idx,
             config=self.config,
             csv_output=ball_csv_path,
         )
+        h_by_frame: Dict[int, Optional[np.ndarray]] = {}
+        for f_idx, meta in frame_cache_meta.items():
+            h_obj = meta.get("homography")
+            h_by_frame[f_idx] = h_obj.H if (h_obj is not None and h_obj.is_valid and h_obj.H is not None) else None
+
         for f_idx, b_list in reconstructed_balls_by_frame.items():
-            meta = frame_cache_meta.get(f_idx)
-            h_obj = meta.get("homography") if meta else None
-            if h_obj is not None and h_obj.is_valid and h_obj.H is not None:
+            h_mat = h_by_frame.get(f_idx)
+            if h_mat is not None:
                 for b in b_list:
-                    pm = pixel_to_pitch(float(b["center_px"][0]), float(b["center_px"][1]), h_obj.H)
+                    pm = pixel_to_pitch(float(b["center_px"][0]), float(b["center_px"][1]), h_mat)
                     if pm is not None:
                         b["pitch_m"] = pm
+
+        aerial_arcs = flatten_aerial_ball_for_2d(reconstructed_balls_by_frame, h_by_frame)
+        ball_stats["aerial_arcs"] = len(aerial_arcs)
 
         stitch_elapsed = time.time() - t_stitch
 

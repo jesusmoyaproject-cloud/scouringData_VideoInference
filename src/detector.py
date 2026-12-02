@@ -355,7 +355,7 @@ class SoccerInferenceEngine:
                     else np.ones(len(kps_xy_net), dtype=np.float32)
                 )
                 margin = 3.0
-                player_boxes = [p["bbox"] for p in players]
+                player_boxes = [p["bbox"] for p in players if p["conf"] >= 0.50]
 
                 for idx, ((kx_net, ky_net), kconf) in enumerate(zip(kps_xy_net, kps_conf)):
                     score = float(kconf)

@@ -440,3 +440,108 @@ def run_soa_ball_postprocess(
         "sources": counts,
     }
     return balls_by_frame, stats
+
+
+def _detect_aerial_arcs(
+    balls_by_frame: Dict[int, List[Dict[str, Any]]],
+    min_rise_px: float = 45.0,
+    min_vert_speed: float = 0.45,
+    min_dur: int = 20,
+    max_dur: int = 500,
+) -> List[Tuple[int, int]]:
+    """
+    Detecta parábolas aéreas en (cx, cy) de cámara (réplica exacta de proyectoSOA/combined/pipeline.py)
+    para proyectar el balón en línea recta al suelo 2D.
+    """
+    frames = sorted(f for f, bl in balls_by_frame.items() if bl)
+    if len(frames) < min_dur:
+        return []
+
+    f_arr = np.array(frames, dtype=np.float64)
+    cy_arr = np.array([float(balls_by_frame[f][0]["center_px"][1]) for f in frames], dtype=np.float64)
+
+    all_f = np.arange(frames[0], frames[-1] + 1, dtype=np.float64)
+    cy_full = np.interp(all_f, f_arr, cy_arr)
+    kernel = np.ones(9, dtype=np.float64) / 9.0
+    cy_smooth = np.convolve(np.pad(cy_full, 4, mode="edge"), kernel, mode="valid")
+
+    n = len(all_f)
+    win = 15
+    arcs: List[Tuple[int, int]] = []
+    i = win
+    while i < n - win:
+        if cy_smooth[i] <= np.min(cy_smooth[i - win : i + win + 1]):
+            s = i - 1
+            while s > 0 and (i - s) < max_dur // 2:
+                if cy_smooth[s - 1] < cy_smooth[s] - 0.5 and (cy_smooth[s] - cy_smooth[i]) >= min_rise_px:
+                    look = max(0, s - 12)
+                    if np.max(cy_smooth[look:s]) <= cy_smooth[s] + 4.0:
+                        break
+                s -= 1
+
+            e = i + 1
+            while e < n - 1 and (e - i) < max_dur // 2:
+                if cy_smooth[e + 1] < cy_smooth[e] - 0.5 and (cy_smooth[e] - cy_smooth[i]) >= min_rise_px:
+                    look = min(n, e + 13)
+                    if np.max(cy_smooth[e + 1 : look]) <= cy_smooth[e] + 4.0:
+                        break
+                e += 1
+
+            f_start, f_apex, f_end = int(all_f[s]), int(all_f[i]), int(all_f[e])
+            dur = f_end - f_start
+            rise_up = float(cy_smooth[s] - cy_smooth[i])
+            drop_down = float(cy_smooth[e] - cy_smooth[i])
+            if (
+                min_dur <= dur <= max_dur
+                and rise_up >= min_rise_px
+                and drop_down >= min_rise_px
+                and (rise_up / max(1, f_apex - f_start)) >= min_vert_speed
+                and (drop_down / max(1, f_end - f_apex)) >= min_vert_speed
+            ):
+                near_s = min(frames, key=lambda fr: abs(fr - f_start))
+                near_e = min(frames, key=lambda fr: abs(fr - f_end))
+                if near_e > near_s and (not arcs or near_s >= arcs[-1][1]):
+                    arcs.append((near_s, near_e))
+                    i = e + win
+                    continue
+        i += 1
+    return arcs
+
+
+def flatten_aerial_ball_for_2d(
+    balls_by_frame: Dict[int, List[Dict[str, Any]]],
+    h_by_frame: Dict[int, Optional[np.ndarray]],
+) -> List[Tuple[int, int]]:
+    """
+    Proyecta in-place las parábolas aéreas del balón como una línea recta en el plano 2D
+    (interpolación lineal entre pitch_m de inicio y fin del arco), manteniendo center_px intacto en cámara.
+    """
+    from src.homography import pixel_to_pitch
+
+    arcs = _detect_aerial_arcs(balls_by_frame)
+    for f_start, f_end in arcs:
+        b0_list = balls_by_frame.get(f_start)
+        b1_list = balls_by_frame.get(f_end)
+        if not b0_list or not b1_list:
+            continue
+        b0, b1 = b0_list[0], b1_list[0]
+        h0, h1 = h_by_frame.get(f_start), h_by_frame.get(f_end)
+        p0_m = pixel_to_pitch(float(b0["center_px"][0]), float(b0["center_px"][1]), h0) if h0 is not None else b0.get("pitch_m")
+        p1_m = pixel_to_pitch(float(b1["center_px"][0]), float(b1["center_px"][1]), h1) if h1 is not None else b1.get("pitch_m")
+        if p0_m is None or p1_m is None:
+            continue
+
+        span = max(1, f_end - f_start)
+        for f in range(f_start, f_end + 1):
+            bl = balls_by_frame.get(f)
+            if not bl:
+                continue
+            u = (f - f_start) / span
+            xm = float(p0_m[0] + u * (p1_m[0] - p0_m[0]))
+            ym = float(p0_m[1] + u * (p1_m[1] - p0_m[1]))
+            bl[0]["pitch_m"] = (xm, ym)
+            bl[0]["z_norm"] = 4.0 * u * (1.0 - u)
+            bl[0]["source"] = "aerial_proj"
+            bl[0]["is_aerial_proj"] = True
+
+    return arcs

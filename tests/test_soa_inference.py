@@ -4,12 +4,13 @@ Pruebas unitarias para la réplica de postprocesamiento de balón y jugadores de
 
 import sys
 from pathlib import Path
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.soa_ball_postprocess import run_soa_ball_postprocess
+from src.soa_ball_postprocess import run_soa_ball_postprocess, flatten_aerial_ball_for_2d
 from src.soa_player_postprocess import run_soa_player_postprocess
 
 
@@ -109,3 +110,37 @@ def test_soa_player_postprocess_bytetrack_stitch_and_pchip():
     assert players_by_frame[5][0]["track_id"] == players_by_frame[1][0]["track_id"]
     cx_5 = (players_by_frame[5][0]["bbox"][0] + players_by_frame[5][0]["bbox"][2]) / 2.0
     assert abs(cx_5 - 232.0) < 2.0
+
+
+def test_flatten_aerial_ball_for_2d_projects_parabola_as_straight_line():
+    # Homografía simple de escala: 10 px = 1 m (cx=100..500 -> x_m=10..50, cy=340 -> y_m=34)
+    H = np.array([[0.1, 0.0, 0.0], [0.0, 0.1, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    balls_by_frame = {}
+    h_by_frame = {}
+
+    # Trayectoria de 41 frames (0..40) con parábola aérea en cy (sube 80 px en el ápice f=20 y baja)
+    for f in range(41):
+        cx = 100.0 + f * 10.0
+        u = f / 40.0
+        cy = 340.0 - 80.0 * (4.0 * u * (1.0 - u))
+        balls_by_frame[f] = [{
+            "id": 1,
+            "class_id": 0,
+            "role": "Ball",
+            "conf": 0.85,
+            "bbox": [cx - 5.0, cy - 5.0, cx + 5.0, cy + 5.0],
+            "center_px": (cx, cy),
+            "pitch_m": (cx * 0.1, cy * 0.1),
+            "source": "observed",
+            "is_interpolated": False,
+        }]
+        h_by_frame[f] = H
+
+    arcs = flatten_aerial_ball_for_2d(balls_by_frame, h_by_frame)
+    assert len(arcs) == 1
+    # En el ápice (f=20), cy en cámara subió 80 px (y_m crudo sería 26.0m),
+    # pero en el plano 2D debe quedar sobre la línea recta y_m ≈ 34.0m.
+    apex_ball = balls_by_frame[20][0]
+    assert apex_ball["source"] == "aerial_proj"
+    assert abs(apex_ball["pitch_m"][1] - 34.0) < 0.5
+
