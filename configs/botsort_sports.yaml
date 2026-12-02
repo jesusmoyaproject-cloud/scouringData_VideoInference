@@ -1,0 +1,21 @@
+# configs/botsort_sports.yaml
+# Configuración de BoT-SORT optimizada para cámaras de transmisión de fútbol (paneos rápidos y oclusiones)
+
+tracker_type: botsort
+track_high_thresh: 0.45
+track_low_thresh: 0.15
+new_track_thresh: 0.55
+track_buffer: 60
+match_thresh: 0.85
+fuse_score: true
+
+# Compensación de movimiento global de cámara (GMC)
+# Desactivado ('none') porque la compensación de paneo y el tracking se resuelven en coordenadas 2D de cancha (MAGSAC++ + Kalman 2D),
+# evitando los ~55 ms de CPU por fotograma que consume sparseOptFlow en 1080p.
+gmc_method: none
+
+# Umbrales de ReID / proximidad espacial
+proximity_thresh: 0.5
+appearance_thresh: 0.25
+with_reid: false
+
