@@ -265,6 +265,18 @@ def validate_projected_pitch_topology(
     if top_w < 1e-3 or (bot_w / top_w) > 8.0 or (top_w / bot_w) > 2.5:
         return False, "BANDERA ROJA: Deformación extrema de perspectiva en bandas"
 
+    # Verificar consistencia de escala longitudinal vs transversal (px/m):
+    # En cámara de TV, la profundidad Y tiene escorzo (px/m_X >= 0.70 * px/m_Y);
+    # si px/m_X << px/m_Y, keypoints lejanos (ej. 15/17) comprimieron la cancha horizontalmente.
+    dx_m = max(1.0, x_max - x_min)
+    dy_m = max(1.0, y_max - y_min)
+    left_h = float(np.linalg.norm(bl - tl))
+    right_h = float(np.linalg.norm(br - tr))
+    scale_x = (0.5 * (top_w + bot_w)) / dx_m
+    scale_y = (0.5 * (left_h + right_h)) / dy_m
+    if scale_y < 1e-3 or (scale_x / scale_y) < 0.70 or (scale_x / scale_y) > 6.5:
+        return False, "BANDERA ROJA: Escala longitudinal/transversal físicamente inconsistente"
+
     return True, "TOPOLOGIA_OK"
 
 

@@ -368,7 +368,7 @@ class Tactical2DRenderer:
         if self.draw_camera_frustum and homog_res.is_valid and homog_res.H is not None:
             frustum_poly = self.compute_camera_frustum_polygon(homog_res.H)
             if frustum_poly is not None and len(frustum_poly) >= 3:
-                cv2.fillPoly(plane, [frustum_poly], (238, 241, 234))
+                cv2.fillPoly(plane, [frustum_poly], (232, 236, 228))
 
         # Dibujar líneas nítidas de cancha sobre el frustum
         self._draw_pitch_lines(plane)
