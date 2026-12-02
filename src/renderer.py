@@ -67,26 +67,9 @@ class Tactical2DRenderer:
         py = int(round(ym * self.scale)) + self.pad_px
         return px, py
 
-    def _create_2d_pitch_template(self) -> Tuple[np.ndarray, int]:
-        """Construye la plantilla base de la cancha 2D con sus líneas y los 30 keypoints."""
-        pad_px = int(round(self.padding_m * self.scale))
-        w_pitch = int(round(self.largo_cancha * self.scale))
-        h_pitch = int(round(self.ancho_cancha * self.scale))
-        canvas_w = w_pitch + 2 * pad_px
-        canvas_h = h_pitch + 2 * pad_px
-
-        canvas = np.full((canvas_h, canvas_w, 3), (32, 105, 32), dtype=np.uint8)
-
-        # Franjas de césped estilizadas
-        num_stripes = 10
-        stripe_w = w_pitch / num_stripes
-        for i in range(num_stripes):
-            if i % 2 == 0:
-                x1 = pad_px + int(round(i * stripe_w))
-                x2 = pad_px + int(round((i + 1) * stripe_w))
-                canvas[pad_px : pad_px + h_pitch, x1:x2] = (38, 118, 38)
-
-        line_col = (240, 240, 240)
+    def _draw_pitch_lines(self, canvas: np.ndarray, line_col: Tuple[int, int, int] = (165, 170, 165)) -> None:
+        """Dibuja las líneas canónicas de la cancha en estilo táctico limpio."""
+        pad_px = self.pad_px
         L, W = self.largo_cancha, self.ancho_cancha
         mx, my = L / 2.0, W / 2.0
 
@@ -94,31 +77,37 @@ class Tactical2DRenderer:
             return int(round(x_m * self.scale)) + pad_px, int(round(y_m * self.scale)) + pad_px
 
         # Contorno y línea central
-        cv2.rectangle(canvas, to_p(0, 0), to_p(L, W), line_col, 2, lineType=cv2.LINE_AA)
-        cv2.line(canvas, to_p(mx, 0), to_p(mx, W), line_col, 2, lineType=cv2.LINE_AA)
-        cv2.circle(canvas, to_p(mx, my), int(round(9.15 * self.scale)), line_col, 2, lineType=cv2.LINE_AA)
-        cv2.circle(canvas, to_p(mx, my), 3, line_col, -1, lineType=cv2.LINE_AA)
+        cv2.rectangle(canvas, to_p(0, 0), to_p(L, W), line_col, 1, lineType=cv2.LINE_AA)
+        cv2.line(canvas, to_p(mx, 0), to_p(mx, W), line_col, 1, lineType=cv2.LINE_AA)
+        cv2.circle(canvas, to_p(mx, my), int(round(9.15 * self.scale)), line_col, 1, lineType=cv2.LINE_AA)
+        cv2.circle(canvas, to_p(mx, my), 2, line_col, -1, lineType=cv2.LINE_AA)
 
         # Áreas grandes
-        cv2.rectangle(canvas, to_p(0, my - 20.16), to_p(16.5, my + 20.16), line_col, 2, lineType=cv2.LINE_AA)
-        cv2.rectangle(canvas, to_p(L - 16.5, my - 20.16), to_p(L, my + 20.16), line_col, 2, lineType=cv2.LINE_AA)
+        cv2.rectangle(canvas, to_p(0, my - 20.16), to_p(16.5, my + 20.16), line_col, 1, lineType=cv2.LINE_AA)
+        cv2.rectangle(canvas, to_p(L - 16.5, my - 20.16), to_p(L, my + 20.16), line_col, 1, lineType=cv2.LINE_AA)
 
         # Áreas chicas
-        cv2.rectangle(canvas, to_p(0, my - 9.16), to_p(5.5, my + 9.16), line_col, 2, lineType=cv2.LINE_AA)
-        cv2.rectangle(canvas, to_p(L - 5.5, my - 9.16), to_p(L, my + 9.16), line_col, 2, lineType=cv2.LINE_AA)
+        cv2.rectangle(canvas, to_p(0, my - 9.16), to_p(5.5, my + 9.16), line_col, 1, lineType=cv2.LINE_AA)
+        cv2.rectangle(canvas, to_p(L - 5.5, my - 9.16), to_p(L, my + 9.16), line_col, 1, lineType=cv2.LINE_AA)
 
         # Puntos de penalti y arcos
-        cv2.circle(canvas, to_p(11.0, my), 3, line_col, -1, lineType=cv2.LINE_AA)
-        cv2.circle(canvas, to_p(L - 11.0, my), 3, line_col, -1, lineType=cv2.LINE_AA)
+        cv2.circle(canvas, to_p(11.0, my), 2, line_col, -1, lineType=cv2.LINE_AA)
+        cv2.circle(canvas, to_p(L - 11.0, my), 2, line_col, -1, lineType=cv2.LINE_AA)
         r_arc = int(round(9.15 * self.scale))
-        cv2.ellipse(canvas, to_p(11.0, my), (r_arc, r_arc), 0, -53, 53, line_col, 2, lineType=cv2.LINE_AA)
-        cv2.ellipse(canvas, to_p(L - 11.0, my), (r_arc, r_arc), 0, 127, 233, line_col, 2, lineType=cv2.LINE_AA)
+        cv2.ellipse(canvas, to_p(11.0, my), (r_arc, r_arc), 0, -53, 53, line_col, 1, lineType=cv2.LINE_AA)
+        cv2.ellipse(canvas, to_p(L - 11.0, my), (r_arc, r_arc), 0, 127, 233, line_col, 1, lineType=cv2.LINE_AA)
 
-        # Dibujar suavemente la ubicación de los 30 keypoints de referencia
-        for kp_id, (kx, ky) in self.pitch_coords.items():
-            pt = to_p(kx, ky)
-            cv2.circle(canvas, pt, 3, (120, 180, 120), -1, lineType=cv2.LINE_AA)
+    def _create_2d_pitch_template(self) -> Tuple[np.ndarray, int]:
+        """Construye la plantilla base de la cancha 2D en fondo blanco minimalista."""
+        pad_px = int(round(self.padding_m * self.scale))
+        w_pitch = int(round(self.largo_cancha * self.scale))
+        h_pitch = int(round(self.ancho_cancha * self.scale))
+        canvas_w = w_pitch + 2 * pad_px
+        canvas_h = h_pitch + 2 * pad_px
 
+        canvas = np.full((canvas_h, canvas_w, 3), (255, 255, 255), dtype=np.uint8)
+        self.pad_px = pad_px
+        self._draw_pitch_lines(canvas)
         return canvas, pad_px
 
     def draw_projected_pitch_lines(self, frame_bgr: np.ndarray, H_inv: Optional[np.ndarray]) -> None:
@@ -366,117 +355,88 @@ class Tactical2DRenderer:
         update_trails: bool = True,
     ) -> np.ndarray:
         """
-        Genera la imagen del Plano 2D de la cancha con el área proyectada de la cámara
-        (trapezoide de cobertura visual) y las posiciones y movimientos limpios de jugadores y balón.
+        Genera la imagen del Plano 2D de la cancha en estilo táctico limpio (fondo blanco,
+        frustum sutil beige detrás de líneas grises, círculos con ID centrado y balón nítido).
         """
-        plane = self.base_pitch_2d.copy()
+        plane = np.full(self.base_pitch_2d.shape, (255, 255, 255), dtype=np.uint8)
         font = cv2.FONT_HERSHEY_SIMPLEX
 
         if homog_res.shot_cut_histogram or homog_res.proximity_switch_triggered:
             self.reset_trails()
 
-        # 1. Base del Plano 2D: Área Proyectada de la Cámara (Frustum según Homografía)
+        # 1. Área Proyectada de la Cámara (Frustum sutil beige detrás de las líneas)
         if self.draw_camera_frustum and homog_res.is_valid and homog_res.H is not None:
             frustum_poly = self.compute_camera_frustum_polygon(homog_res.H)
             if frustum_poly is not None and len(frustum_poly) >= 3:
-                # Cancha oscurecida para la zona exterior fuera de la vista de la cámara
-                plane_dark = (self.base_pitch_2d.astype(np.float32) * 0.36).astype(np.uint8)
+                cv2.fillPoly(plane, [frustum_poly], (238, 241, 234))
 
-                # Mantener las líneas de la cancha suavemente visibles en la zona exterior
-                pad = self.pad_px
-                L, W_m = self.largo_cancha, self.ancho_cancha
-                line_dim = (90, 115, 90)
-                def to_p(x_m, y_m):
-                    return int(round(x_m * self.scale)) + pad, int(round(y_m * self.scale)) + pad
+        # Dibujar líneas nítidas de cancha sobre el frustum
+        self._draw_pitch_lines(plane)
 
-                cv2.rectangle(plane_dark, to_p(0, 0), to_p(L, W_m), line_dim, 1, lineType=cv2.LINE_AA)
-                cv2.line(plane_dark, to_p(L/2, 0), to_p(L/2, W_m), line_dim, 1, lineType=cv2.LINE_AA)
-                cv2.circle(plane_dark, to_p(L/2, W_m/2), int(round(9.15 * self.scale)), line_dim, 1, lineType=cv2.LINE_AA)
-                cv2.rectangle(plane_dark, to_p(0, W_m/2 - 20.16), to_p(16.5, W_m/2 + 20.16), line_dim, 1, lineType=cv2.LINE_AA)
-                cv2.rectangle(plane_dark, to_p(L - 16.5, W_m/2 - 20.16), to_p(L, W_m/2 + 20.16), line_dim, 1, lineType=cv2.LINE_AA)
-
-                # Máscara del área proyectada
-                mask = np.zeros(plane.shape[:2], dtype=np.uint8)
-                cv2.fillPoly(mask, [frustum_poly], 255)
-
-                # Combinar: zona visible activa (brillante) + zona exterior (oscurecida)
-                plane = np.where(mask[..., None] == 255, self.base_pitch_2d, plane_dark)
-
-                # Borde nítido y fino del área proyectada (tal cual la segunda imagen de referencia)
-                cv2.polylines(plane, [frustum_poly], isClosed=True, color=(225, 245, 225), thickness=2, lineType=cv2.LINE_AA)
-
-        # 2. Resaltar keypoints sobre el plano 2D (inliers y detectados)
-        if self.draw_keypoints:
+        # 2. Keypoints sobre el plano 2D (solo en modo diagnóstico, omitido en clean_view)
+        if self.draw_keypoints and not self.clean_view:
             for obs in homog_res.keypoints:
                 if not obs.is_inlier and obs.confidence < 0.25:
                     continue
                 if obs.pitch_m is None:
                     continue
                 kx, ky = self._m_to_px(obs.pitch_m[0], obs.pitch_m[1])
-                col = (0, 255, 255) if obs.is_inlier else (0, 180, 255)
-                cv2.circle(plane, (kx, ky), 6, (0, 0, 0), -1, lineType=cv2.LINE_AA)
+                col = (0, 200, 220) if obs.is_inlier else (0, 150, 220)
                 cv2.circle(plane, (kx, ky), 4, col, -1, lineType=cv2.LINE_AA)
-                cv2.putText(plane, str(obs.kp_id), (kx + 6, ky - 2), font, 0.38, (255, 255, 255), 1, lineType=cv2.LINE_AA)
+                cv2.putText(plane, str(obs.kp_id), (kx + 5, ky - 2), font, 0.35, (60, 60, 60), 1, lineType=cv2.LINE_AA)
 
-        # Actualizar y dibujar trayectorias, vectores de velocidad de Apolonio y posiciones 2D de los jugadores
+        # 3. Jugadores en el Plano 2D (círculos limpios con ID centrado y alto contraste)
         for p in players:
             pm = p.get("pitch_m")
             if pm is None:
                 continue
             mx, my = pm
-            # Filtrar proyecciones fuera del margen razonable de la cancha
             if not (-4.0 <= mx <= self.largo_cancha + 4.0 and -4.0 <= my <= self.ancho_cancha + 4.0):
                 continue
 
             px, py = self._m_to_px(mx, my)
             pid = int(p["id"])
-            col = tuple(p.get("color_bgr", (255, 190, 0)))
+            col = tuple(int(c) for c in p.get("color_bgr", (255, 190, 0)))
 
-            if update_trails:
-                if pid not in self.player_trails_2d:
-                    self.player_trails_2d[pid] = deque(maxlen=self.trail_length)
-                self.player_trails_2d[pid].append((px, py))
+            if not self.clean_view:
+                if update_trails:
+                    if pid not in self.player_trails_2d:
+                        self.player_trails_2d[pid] = deque(maxlen=self.trail_length)
+                    self.player_trails_2d[pid].append((px, py))
 
-            trail = self.player_trails_2d.get(pid)
-            if trail and len(trail) >= 2:
-                pts = np.array(list(trail), dtype=np.int32).reshape(-1, 1, 2)
-                cv2.polylines(plane, [pts], isClosed=False, color=col, thickness=2, lineType=cv2.LINE_AA)
+                trail = self.player_trails_2d.get(pid)
+                if trail and len(trail) >= 2:
+                    pts = np.array(list(trail), dtype=np.int32).reshape(-1, 1, 2)
+                    cv2.polylines(plane, [pts], isClosed=False, color=col, thickness=2, lineType=cv2.LINE_AA)
 
-            # Dibujar vector de velocidad (flecha cinemática de Apolonio) si el jugador está en movimiento
-            vx_m = float(p.get("vx_mps", 0.0))
-            vy_m = float(p.get("vy_mps", 0.0))
-            spd_m = float(np.hypot(vx_m, vy_m))
-            if spd_m >= 1.2:
-                tip_x, tip_y = self._m_to_px(mx + vx_m * 0.65, my + vy_m * 0.65)
-                cv2.arrowedLine(
-                    plane,
-                    (px, py),
-                    (tip_x, tip_y),
-                    (255, 255, 255),
-                    2,
-                    cv2.LINE_AA,
-                    0,
-                    0.32,
-                )
+                vx_m = float(p.get("vx_mps", 0.0))
+                vy_m = float(p.get("vy_mps", 0.0))
+                if float(np.hypot(vx_m, vy_m)) >= 1.2:
+                    tip_x, tip_y = self._m_to_px(mx + vx_m * 0.65, my + vy_m * 0.65)
+                    cv2.arrowedLine(plane, (px, py), (tip_x, tip_y), (80, 80, 80), 2, cv2.LINE_AA, 0, 0.32)
 
-            cv2.circle(plane, (px, py), 8, col, -1, lineType=cv2.LINE_AA)
-            cv2.circle(plane, (px, py), 9, (15, 15, 15), 1, lineType=cv2.LINE_AA)
+            radius = 10
+            cv2.circle(plane, (px, py), radius, col, -1, lineType=cv2.LINE_AA)
+            cv2.circle(plane, (px, py), radius, (50, 50, 50), 1, lineType=cv2.LINE_AA)
 
             jersey_num = p.get("jersey_number")
-            id_txt = f"#{jersey_num}" if jersey_num else str(pid)
-            (tw, th), _ = cv2.getTextSize(id_txt, font, 0.35, 1)
+            id_txt = f"{jersey_num}" if jersey_num else str(pid)
+            lum = 0.114 * col[0] + 0.587 * col[1] + 0.299 * col[2]
+            txt_col = (30, 30, 30) if lum > 160 else (255, 255, 255)
+            f_scale = 0.34 if len(id_txt) <= 2 else 0.29
+            (tw, th), _ = cv2.getTextSize(id_txt, font, f_scale, 1)
             cv2.putText(
                 plane,
                 id_txt,
                 (px - tw // 2, py + th // 2),
                 font,
-                0.35,
-                (255, 255, 255),
+                f_scale,
+                txt_col,
                 1,
                 lineType=cv2.LINE_AA,
             )
 
-        # Actualizar y dibujar trayectoria y posición 2D del balón (con física 3D y altura)
+        # 4. Balón en el Plano 2D
         if balls:
             best_ball = balls[0]
             bm = best_ball.get("pitch_m")
@@ -485,45 +445,35 @@ class Tactical2DRenderer:
                 if -4.0 <= bmx <= self.largo_cancha + 4.0 and -4.0 <= bmy <= self.ancho_cancha + 4.0:
                     bpx, bpy = self._m_to_px(bmx, bmy)
                     height_m = float(best_ball.get("height_m", 0.0))
-                    flight_phase = str(best_ball.get("flight_phase", "GROUND_ROLL"))
 
-                    if update_trails:
-                        if len(self.ball_trail_2d) >= 1:
-                            last_2d = self.ball_trail_2d[-1]
-                            jump_2d = float(np.hypot(bpx - last_2d[0], bpy - last_2d[1]))
-                            if jump_2d > (8.0 * self.scale):
-                                self.ball_trail_2d.clear()
-                                self.ball_trail_cam.clear()
-                        self.ball_trail_2d.append((bpx, bpy))
+                    if not self.clean_view:
+                        if update_trails:
+                            if len(self.ball_trail_2d) >= 1:
+                                last_2d = self.ball_trail_2d[-1]
+                                if float(np.hypot(bpx - last_2d[0], bpy - last_2d[1])) > (8.0 * self.scale):
+                                    self.ball_trail_2d.clear()
+                                    self.ball_trail_cam.clear()
+                            self.ball_trail_2d.append((bpx, bpy))
 
-                    if len(self.ball_trail_2d) >= 2:
-                        bpts = np.array(list(self.ball_trail_2d), dtype=np.int32).reshape(-1, 1, 2)
-                        trail_col = (0, 215, 255) if height_m > 0.4 else (0, 165, 255)
-                        cv2.polylines(plane, [bpts], isClosed=False, color=trail_col, thickness=2, lineType=cv2.LINE_AA)
+                        if len(self.ball_trail_2d) >= 2:
+                            bpts = np.array(list(self.ball_trail_2d), dtype=np.int32).reshape(-1, 1, 2)
+                            cv2.polylines(plane, [bpts], isClosed=False, color=(60, 60, 60), thickness=2, lineType=cv2.LINE_AA)
 
-                    if height_m > 0.4:
-                        # 1. Sombra real sobre el césped
-                        cv2.ellipse(plane, (bpx, bpy), (7, 4), 0, 0, 360, (20, 50, 20), -1, lineType=cv2.LINE_AA)
-                        # 2. Vástago vertical de altitud
-                        stem_px = min(45, int(round(height_m * 4.2)))
+                    if height_m > 0.4 and not self.clean_view:
+                        cv2.ellipse(plane, (bpx, bpy), (6, 3), 0, 0, 360, (190, 190, 190), -1, lineType=cv2.LINE_AA)
+                        stem_px = min(40, int(round(height_m * 4.0)))
                         ball_draw_pt = (bpx, bpy - stem_px)
-                        cv2.line(plane, (bpx, bpy), ball_draw_pt, (200, 230, 255), 1, lineType=cv2.LINE_AA)
-                        # 3. Marcador aéreo con escala de radio por altura
-                        r_ball = 6 + min(3, int(round(height_m * 0.4)))
-                        cv2.circle(plane, ball_draw_pt, r_ball, (0, 220, 255), -1, lineType=cv2.LINE_AA)
-                        cv2.circle(plane, ball_draw_pt, r_ball + 2, (255, 255, 255), 2, lineType=cv2.LINE_AA)
-                        alt_txt = f"{height_m:.1f}m"
-                        if flight_phase == "CURVED_SHOT":
-                            alt_txt += " (Comba)"
-                        cv2.putText(plane, alt_txt, (bpx + 9, bpy - stem_px + 4), font, 0.32, (240, 255, 240), 1, lineType=cv2.LINE_AA)
+                        cv2.line(plane, (bpx, bpy), ball_draw_pt, (120, 120, 120), 1, lineType=cv2.LINE_AA)
+                        cv2.circle(plane, ball_draw_pt, 5, (30, 30, 30), -1, lineType=cv2.LINE_AA)
+                        cv2.circle(plane, ball_draw_pt, 6, (255, 255, 255), 1, lineType=cv2.LINE_AA)
                     else:
-                        cv2.circle(plane, (bpx, bpy), 6, (0, 140, 255), -1, lineType=cv2.LINE_AA)
-                        cv2.circle(plane, (bpx, bpy), 8, (255, 255, 255), 2, lineType=cv2.LINE_AA)
+                        cv2.circle(plane, (bpx, bpy), 4, (35, 35, 35), -1, lineType=cv2.LINE_AA)
+                        cv2.circle(plane, (bpx, bpy), 5, (140, 140, 140), 1, lineType=cv2.LINE_AA)
 
         # Si se levantó bandera roja o es toma cerrada, indicarlo claramente en el plano 2D
         if not homog_res.is_valid:
             msg = "BANDERA ROJA / TOMA CERRADA" if homog_res.red_flag_triggered else "SIN HOMOGRAFIA VALIDA"
-            cv2.rectangle(plane, (10, 10), (plane.shape[1] - 10, 38), (0, 0, 160), -1)
+            cv2.rectangle(plane, (10, 10), (plane.shape[1] - 10, 38), (220, 40, 40), -1)
             cv2.putText(plane, msg, (18, 29), font, 0.50, (255, 255, 255), 1, lineType=cv2.LINE_AA)
 
         return plane
