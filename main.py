@@ -159,9 +159,9 @@ class Soccer2DTrackingPipeline:
                 )
                 return {"players": [], "balls": [], "homography": homog_closeup}
 
-        # 1. Determinar cadencia de Keypoints (Homografía del proyecto actual) y ejecutar
-        #    inferencia Full-Frame de Jugadores + Balón (réplica de proyectoSOA).
-        kp_stride = 4 if fps >= 20.0 else 2
+        # 1. Ejecutar Keypoints en cada cuadro de toma abierta (kp_stride=1) para evitar
+        #    desfase/parpadeo en paneos, junto con inferencia Full-Frame de Jugadores + Balón.
+        kp_stride = 1
         can_reuse_homog = (
             is_video
             and not shot_cut_hist

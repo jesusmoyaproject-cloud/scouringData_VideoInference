@@ -48,13 +48,13 @@ homography:
   # Método 1: La Ventana de Proximidad en Píxeles
   method_1_pixel_window:
     enabled: true
-    tolerance_radius_px: 10.0          # Radio de tolerancia en píxeles (ej. 10 px alrededor de N-1 compensado)
+    tolerance_radius_px: 16.0          # Radio de tolerancia en píxeles (absorbe paneo sin recortar)
     out_of_window_mode: "clamp_border" # "keep_previous" (mantiene píxel N-1) o "clamp_border" (borde de ventana)
 
   # Método 2: Proximidad por Proyección Inversa (usando M_anterior^-1)
   method_2_inverse_projection:
     enabled: true
-    yolo_weight: 0.25                  # Peso dado a YOLO frente a la predicción matemática (ej: pred=300, yolo=292 -> 298)
+    yolo_weight: 0.60                  # Peso dado a YOLO frente a la predicción matemática (evita lag)
     max_error_px: 35.0                 # Si el salto supera este umbral, se rechaza el ruido y predomina M_anterior^-1
 
   # Detección de Tomas Cerradas y Cortes de Edición (3 Métodos de Seguridad)

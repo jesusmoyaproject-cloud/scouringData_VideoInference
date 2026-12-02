@@ -144,3 +144,35 @@ def test_flatten_aerial_ball_for_2d_projects_parabola_as_straight_line():
     assert apex_ball["source"] == "aerial_proj"
     assert abs(apex_ball["pitch_m"][1] - 34.0) < 0.5
 
+
+def test_homography_blocks_left_right_mirror_jump():
+    from src.homography import HomographyStabilizer, pixel_to_pitch
+
+    stab = HomographyStabilizer({"homography": {"stabilization_method": "none", "ema_alpha": 0.4}})
+    # Frame 1: cancha verde sintética con keypoints del área izquierda (01, 06, 10, 13)
+    green_frame = np.full((720, 1280, 3), (40, 120, 40), dtype=np.uint8)
+    kps_left = {
+        0: (100.0, 100.0, 0.95),   # 01: (0, 0)
+        5: (100.0, 620.0, 0.95),   # 06: (0, 68)
+        8: (350.0, 200.0, 0.95),   # 10: (16.5, 13.84)
+        11: (350.0, 520.0, 0.95),  # 13: (16.5, 54.16)
+    }
+    res1 = stab.process_frame(green_frame, kps_left, is_video=True)
+    assert res1.is_valid and res1.H is not None
+    c1 = pixel_to_pitch(640.0, 360.0, res1.H)
+    assert c1 is not None and c1[0] < 50.0
+
+    # Frame 2 (mismo plano, sin corte): YOLO confunde los mismos píxeles con el área derecha (27, 32, 20, 23)
+    kps_mirrored = {
+        22: (100.0, 100.0, 0.95),  # 27: (105, 0)
+        27: (100.0, 620.0, 0.95),  # 32: (105, 68)
+        16: (350.0, 200.0, 0.95),  # 20: (88.5, 13.84)
+        19: (350.0, 520.0, 0.95),  # 23: (88.5, 54.16)
+    }
+    res2 = stab.process_frame(green_frame, kps_mirrored, is_video=True)
+    assert res2.is_valid and res2.H is not None
+    # Debe haber protegido M_anterior en lugar de saltar al lado derecho
+    c2 = pixel_to_pitch(640.0, 360.0, res2.H)
+    assert c2 is not None and c2[0] < 50.0
+
+

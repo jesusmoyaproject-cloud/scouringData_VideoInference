@@ -922,6 +922,43 @@ class HomographyStabilizer:
         if abs(H_cand[2, 2]) > 1e-9:
             H_cand = H_cand / H_cand[2, 2]
 
+        # ── Paso 4.5: Anclaje temporal del centro de cámara y EMA sobre H ────
+        if is_video and self.M_anterior is not None and not (shot_cut_hist or proximity_switch):
+            if frame_bgr is not None:
+                h_img, w_img = frame_bgr.shape[:2]
+                c_prev = pixel_to_pitch(w_img * 0.5, h_img * 0.5, self.M_anterior)
+                c_curr = pixel_to_pitch(w_img * 0.5, h_img * 0.5, H_cand)
+                if c_prev is not None and c_curr is not None:
+                    center_jump_m = float(np.hypot(c_curr[0] - c_prev[0], c_curr[1] - c_prev[1]))
+                    if center_jump_m > 18.0:
+                        for obs in observations:
+                            obs.is_inlier = False
+                        return HomographyFrameResult(
+                            H=self.M_anterior,
+                            H_inv=self.M_anterior_inv,
+                            is_valid=True,
+                            is_closeup_or_cut=False,
+                            status_message=f"M_ANTERIOR PROTEGIDA (Salto centro {center_jump_m:.1f}m)",
+                            red_flag_triggered=True,
+                            shot_cut_histogram=shot_cut_hist,
+                            proximity_switch_triggered=proximity_switch,
+                            histogram_diff=hist_diff,
+                            green_ratio=green_ratio,
+                            num_detected=num_detected,
+                            num_inliers=n_inliers,
+                            num_discarded=n_discarded,
+                            inlier_ratio=inlier_ratio,
+                            keypoints=observations,
+                        )
+
+            if 0.0 < self.ema_alpha < 1.0:
+                m_prev = self.M_anterior.astype(np.float64)
+                if abs(m_prev[2, 2]) > 1e-9:
+                    m_prev = m_prev / m_prev[2, 2]
+                H_blend = (1.0 - self.ema_alpha) * m_prev + self.ema_alpha * H_cand
+                if abs(H_blend[2, 2]) > 1e-9:
+                    H_cand = H_blend / H_blend[2, 2]
+
         try:
             H_cand_inv = np.linalg.inv(H_cand)
         except np.linalg.LinAlgError:
